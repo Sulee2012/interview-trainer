@@ -96,6 +96,9 @@ if st.session_state.stufe == "start":
 elif st.session_state.stufe == "interview":
     idx = st.session_state.idx
     frage = st.session_state.aktuelle_frage or KATALOG[idx]["frage"]
+        if idx == 0 and st.session_state.nachfragen == 0 and not st.session_state.verlauf:
+        st.info("🗣️ **HR-Verantwortlicher:** «Guten Tag, schön, dass Sie da sind. "
+                "Ich führe heute das Gespräch mit Ihnen – starten wir direkt mit der ersten Frage.»")
     elemente = KATALOG[idx]["elemente"]
     st.caption(f"Frage {idx+1} von {len(KATALOG)}")
     st.markdown(f"### {frage}")
@@ -113,7 +116,7 @@ elif st.session_state.stufe == "interview":
 
     elif st.session_state.phase == "check":
         korrektur = st.text_area(
-                "Ich habe verstanden. Korrigiere, falls etwas falsch erkannt wurde:",
+                 "Ich habe verstanden. Korrigiere, falls etwas falsch erkannt wurde:",
             st.session_state.transcript, height=130)
         c1, c2 = st.columns(2)
         if c1.button("✅ So war es – Feedback bitte", type="primary"):
