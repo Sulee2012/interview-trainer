@@ -113,4 +113,62 @@ elif st.session_state.stufe == "interview":
 
     elif st.session_state.phase == "check":
         korrektur = st.text_area(
-            "Ich habe verstanden – k
+                "Ich habe verstanden. Korrigiere, falls etwas falsch erkannt wurde:",
+            st.session_state.transcript, height=130)
+        c1, c2 = st.columns(2)
+        if c1.button("✅ So war es – Feedback bitte", type="primary"):
+            try:
+                with st.spinner("Der Interviewer denkt..."):
+                    reply = bewerte(frage, elemente, korrektur,
+                                    st.session_state.nachfragen)
+            except Exception as e:
+                st.error(f"API-Fehler: {e}")
+                st.stop()
+            if len(st.session_state.verlauf) == idx:
+                st.session_state.verlauf.append(
+                    {"frage": frage, "antworten": [], "feedbacks": []})
+            st.session_state.verlauf[-1]["antworten"].append(korrektur)
+            if reply.startswith("NACHFRAGE:") and st.session_state.nachfragen < 1:
+                st.session_state.nachfragen += 1
+                st.session_state.aktuelle_frage = reply.replace(
+                    "NACHFRAGE:", "").strip()
+                st.session_state.transcript = ""
+                st.session_state.phase = "frage"
+                st.toast("Der Interviewer bohrt nach... 🎯")
+                st.rerun()
+            else:
+                st.session_state.letzte_bewertung = reply.replace(
+                    "GUT:", "").strip()
+                st.session_state.verlauf[-1]["feedbacks"].append(
+                    st.session_state.letzte_bewertung)
+                st.session_state.phase = "feedback"
+                st.rerun()
+        if c2.button("↩️ Neu aufnehmen"):
+            st.session_state.phase = "frage"
+            st.rerun()
+
+    elif st.session_state.phase == "feedback":
+        st.success(st.session_state.letzte_bewertung)
+        if st.button("Weiter", type="primary"):
+            st.session_state.idx += 1
+            st.session_state.nachfragen = 0
+            st.session_state.aktuelle_frage = None
+            st.session_state.transcript = ""
+            if st.session_state.idx >= len(KATALOG):
+                st.session_state.stufe = "bericht"
+            st.session_state.phase = "frage"
+            st.rerun()
+
+# ---------- Bericht ----------
+elif st.session_state.stufe == "bericht":
+    st.balloons()
+    st.header("🎓 Dein Abschluss-Feedback")
+    with st.spinner("Coach erstellt Bericht..."):
+        try:
+            st.markdown(abschlussbericht(st.session_state.verlauf))
+        except Exception as e:
+            st.error(f"API-Fehler: {e}")
+    st.divider()
+    if st.button("🔄 Neu starten"):
+        st.session_state.clear()
+        st.rerun()
