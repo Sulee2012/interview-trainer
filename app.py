@@ -1,61 +1,116 @@
 import streamlit as st
 from openai import OpenAI
 
-st.set_page_config(page_title="Werkbank", page_icon="🧪")
-st.title("🧪 Werkbank – Modell-Finder (Groq)")
+st.set_page_config(page_title="Bewerbungstrainer", page_icon="🎤")
+
+# ---------- Konfiguration ----------
+MODELL = "openai/gpt-oss-120b"
+WHISPER = "whisper-large-v3-turbo"
 
 groq = OpenAI(
     base_url="https://api.groq.com/openai/v1",
     api_key=st.secrets["GROQ_API_KEY"],
 )
 
-tab_models, tab_stt = st.tabs(["1️⃣ Modell-Finder", "2️⃣ STT-Test"])
+KATALOG = [
+    {"frage": "Erzählen Sie kurz von sich und Ihrem beruflichen Werdegang.",
+     "elemente": "aktuelle Rolle, 2-3 frühere Stationen, roter Faden zur ausgeschriebenen Stelle"},
+    {"frage": "Was macht Sie für diese Stelle besonders geeignet?",
+     "elemente": "2 konkrete Kompetenzen mit Bezug zur Stelle, mindestens 1 Beispiel"},
+    {"frage": "Beschreiben Sie ein Projekt, das Sie zum Erfolg geführt haben. Was war Ihre Rolle?",
+     "elemente": "Situation, Aufgabe, konkrete eigene Handlung, messbares Ergebnis (STAR)"},
+    {"frage": "Wo sehen Sie Ihre grösste Schwäche – und was tun Sie dagegen?",
+     "elemente": "echte, ehrliche Schwäche (keine Floskel wie 'Perfektionismus'), konkrete Gegenmassnahme"},
+    {"frage": "Was war der Grund für Ihren letzten Jobwechsel?",
+     "elemente": "nachvollziehbarer, positiv formulierter Grund, keine Kritik am alten Arbeitgeber"},
+    {"frage": "Haben Sie noch Fragen an uns?",
+     "elemente": "mindestens 1 konkrete, vorbereitete Frage zur Rolle, zum Team oder zur Unternehmenskultur"},
+]
 
-CHAT_PROMPT = [{"role": "user",
-                "content": "Stelle mir EINE typische Frage aus einem Schweizer "
-                           "Bewerbungsgespräch. Nur die Frage, keine Einleitung."}]
+SYSTEM = """Du bist ein erfahrener, freundlicher HR-Verantwortlicher eines Schweizer Unternehmens
+und führst ein Bewerbungsgespräch auf Hochdeutsch (Sie-Form).
 
-with tab_models:
-    if st.button("📋 Modelle anzeigen"):
-        with st.spinner("Lade Katalog..."):
-            all_models = sorted(groq.models.list(), key=lambda m: m.created, reverse=True)
-        audio = [m for m in all_models
-                 if any(k in m.id.lower() for k in ("whisper", "tts", "playai", "guard", "embed"))]
-        chat = [m for m in all_models if m.id not in [a.id for a in audio]]
-        st.session_state["chat_models"] = [m.id for m in chat]
+Aufgabe: Bewerte die Antwort des Kandidaten auf die aktuelle Frage anhand der ERWARTETEN ELEMENTE.
+- Wenn die Antwort konkret genug ist: Beginne mit "GUT:" und gib in 1-2 Sätzen ehrliches,
+  inhaltliches Feedback (was gut war, was fehlt).
+- Wenn die Antwort vage, ausweichend oder unvollständig ist: Beginne mit "NACHFRAGE:" und
+  stelle GENAU EINE konkrete Nachfrage, die zu mehr Präzision führt.
+- Maximal 2 Sätze. Keine Einleitungen, keine Meta-Kommentare."""
 
-        st.markdown("**Chat-Modelle (neueste zuerst):**")
-        for m in chat:
-            st.code(m.id, language=None)
-        st.markdown("**Audio-Modelle (Sprache):**")
-        for m in audio:
-            st.code(m.id, language=None)
+# ---------- Hilfsfunktionen ----------
+def bewerte(frage, elemente, antwort, nachfragen_bisher):
+    user = (f"AKTUELLE FRAGE: {frage}\n"
+            f"ERWARTETE ELEMENTE: {elemente}\n"
+            f"ANTWORT DES KANDIDATEN: {antwort}\n"
+            f"(Nachfragen zu dieser Frage bisher: {nachfragen_bisher})")
+    r = groq.chat.completions.create(
+        model=MODELL,
+        messages=[{"role": "system", "content": SYSTEM},
+                  {"role": "user", "content": user}],
+        max_tokens=250, temperature=0.4,
+    )
+    return r.choices[0].message.content.replace("*", "").strip()
 
-    st.divider()
-    guess = st.text_input("Modell-ID zum Testen:",
-                          value=st.session_state.get("chat_models", [""])[0])
-    if st.button("🧪 Mit diesem Modell eine Frage generieren"):
-        try:
-            r = groq.chat.completions.create(
-                model=guess.strip(),
-                messages=CHAT_PROMPT,
-                max_tokens=150,
-            )
-            st.success(f"✅ `{guess.strip()}` funktioniert!")
-            st.markdown(f"> {r.choices[0].message.content}")
-            st.info("Diesen Modellnamen notieren – den bauen wir gleich fest ein.")
-        except Exception as e:
-            st.error(f"❌ {e}")
+def abschlussbericht(verlauf):
+    text = "\n\n".join(
+        f"FRAGE: {v['frage']}\nANTWORT(EN): {' | '.join(v['antworten'])}\n"
+        f"FEEDBACK: {' | '.join(v['feedbacks'])}" for v in verlauf)
+    r = groq.chat.completions.create(
+        model=MODELL,
+        messages=[
+            {"role": "system", "content": "Du bist ein wohlwollender Karriere-Coach. "
+             "Erstelle das Abschluss-Feedback eines simulierten Bewerbungsgesprächs. "
+             "Struktur: 1) Gesamteindruck (2 Sätze) 2) 'Das war gut:' 2-3 konkrete Stärken "
+             "3) 'Das üben wir als Nächstes:' GENAU 1 wichtigste Verbesserung mit konkretem Tipp "
+             "4) Ein ermutigender Schlusssatz. Hochdeutsch, Sie-Form, respektvoll."},
+            {"role": "user", "content": text}],
+        max_tokens=600, temperature=0.5,
+    )
+    return r.choices[0].message.content
 
-with tab_stt:
-    audio_file = st.audio_input("🎙️ Nimm ~20 Sek. auf: Sag deinen Namen + was du beruflich machst")
-    if audio_file and st.button("Transkribieren"):
-        try:
-            tr = groq.audio.transcriptions.create(
-                model="whisper-large-v3-turbo",
-                file=("aufnahme.wav", audio_file.getvalue()),
-            )
-            st.success("✅ Whisper funktioniert")
-            st.markdown(f"**Ich habe verstanden:** _{tr.text}_")
-        except Exception as e:
-            st.error(f"❌ {e}")
+# ---------- State ----------
+DEFAULTS = {"stufe": "start", "idx": 0, "nachfragen": 0, "phase": "frage",
+            "transcript": "", "aktuelle_frage": None, "verlauf": [], "letzte_bewertung": ""}
+for k, v in DEFAULTS.items():
+    st.session_state.setdefault(k, v)
+
+with st.sidebar:
+    st.caption(f"Modell: {MODELL} · STT: {WHISPER}")
+    if st.button("🔄 Interview neu starten"):
+        st.session_state.clear()
+        st.rerun()
+
+# ---------- Start ----------
+if st.session_state.stufe == "start":
+    st.title("🎤 Bewerbungstrainer")
+    st.markdown(
+        "Ein simuliertes Bewerbungsgespräch: **6 Fragen**, du antwortest **per Mikrofon**, "
+        "sprichst frei wie im echten Gespräch. Der Interviewer bohrt nach, wenn Antworten vage sind. "
+        "Am Ende gibt es einen Bericht – mit dem, was gut war, und einer Sache zum Üben.\n\n"
+        "🔒 Nichts wird gespeichert, alles bleibt in dieser Session.")
+    if st.button("Interview starten", type="primary"):
+        st.session_state.stufe = "interview"
+        st.rerun()
+
+# ---------- Interview ----------
+elif st.session_state.stufe == "interview":
+    idx = st.session_state.idx
+    frage = st.session_state.aktuelle_frage or KATALOG[idx]["frage"]
+    elemente = KATALOG[idx]["elemente"]
+    st.caption(f"Frage {idx+1} von {len(KATALOG)}")
+    st.markdown(f"### {frage}")
+
+    if st.session_state.phase == "frage":
+        audio = st.audio_input("🎙️ Antwort aufnehmen – sprich frei, 1–2 Minuten sind ok",
+                               key=f"a{idx}-{st.session_state.nachfragen}")
+        if audio and st.button("Antwort abschicken"):
+            with st.spinner("Transkribiere deine Antwort..."):
+                tr = groq.audio.transcriptions.create(
+                    model=WHISPER, file=("antwort.wav", audio.getvalue()))
+            st.session_state.transcript = tr.text
+            st.session_state.phase = "check"
+            st.rerun()
+
+    elif st.session_state.phase == "check":
+        korrektur = st.text_area(
+            "Ich habe verstanden – k
