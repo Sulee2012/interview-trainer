@@ -96,7 +96,7 @@ if st.session_state.stufe == "start":
 elif st.session_state.stufe == "interview":
     idx = st.session_state.idx
     frage = st.session_state.aktuelle_frage or KATALOG[idx]["frage"]
-        if idx == 0 and st.session_state.nachfragen == 0 and not st.session_state.verlauf:
+    if idx == 0 and st.session_state.nachfragen == 0 and not st.session_state.verlauf:
         st.info("🗣️ **HR-Verantwortlicher:** «Guten Tag, schön, dass Sie da sind. "
                 "Ich führe heute das Gespräch mit Ihnen – starten wir direkt mit der ersten Frage.»")
     elemente = KATALOG[idx]["elemente"]
