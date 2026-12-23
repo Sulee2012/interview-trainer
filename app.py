@@ -67,7 +67,10 @@ def hole_inserat_url(url):
         return None
 
 def inserat_kontext():
-    ins = st.session_state.get("inserat", "")
+    def inserat_kontext():
+    ins = (st.session_state.get("inserat_final")
+           or st.session_state.get("inserat_url_geladen")
+           or st.session_state.get("inserat", ""))
     if not ins:
         return ""
     return ("\n\nDIE AUSGESCHRIEBENE STELLE (verknüpfe Nachfragen und Feedback "
@@ -106,7 +109,8 @@ def abschlussbericht(verlauf):
 # ================= State =================
 DEFAULTS = {"stufe": "start", "idx": 0, "nachfragen": 0, "phase": "frage",
             "transcript": "", "aktuelle_frage": None, "verlauf": [],
-            "letzte_bewertung": "", "inserat": ""}
+            "letzte_bewertung": "", "inserat": "",
+            "inserat_final": "", "inserat_url_geladen": ""}
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
 
@@ -140,15 +144,15 @@ if st.session_state.stufe == "start":
                 with st.spinner("Lade Inserat..."):
                     geholt = hole_inserat_url(url.strip())
                 if geholt:
-                    st.session_state["inserat"] = geholt
+                    st.session_state["inserat_url_geladen"] = geholt
                     st.success(f"✅ Inserat geladen ({len(geholt)} Zeichen) – "
-                               "es erscheint im Tab «Text einfügen».")
-                    st.rerun()
+                               "die Vorschau unten berücksichtigt es.")
                 else:
                     st.error("❌ URL nicht erreichbar oder kein Inserat-Text gefunden. "
                              "Bitte im Tab «Text einfügen» manuell einfügen.")
 
-    fertig = st.session_state["inserat"].strip()
+    fertig = (st.session_state.get("inserat", "").strip()
+              or st.session_state.get("inserat_url_geladen", ""))
     if fertig:
         with st.expander("👁️ Vorschau – so sieht die KI dein Inserat"):
             st.write(fertig[:1500] + ("..." if len(fertig) > 1500 else ""))
