@@ -12,11 +12,6 @@ MODELL = "openai/gpt-oss-120b"
 WHISPER = "whisper-large-v3-turbo"
 MAX_NACHFRAGEN = 2
 
-groq = OpenAI(
-    base_url="https://api.groq.com/openai/v1",
-    api_key=st.secrets["GROQ_API_KEY"],
-)
-
 KATALOG = [
     {"frage": "Erzählen Sie kurz von sich und Ihrem beruflichen Werdegang.",
      "elemente": "aktuelle Rolle, 2-3 frühere Stationen, roter Faden zur ausgeschriebenen Stelle"},
@@ -59,7 +54,38 @@ HILFE_BOX = (
     "die Stellen oben schon.*"
 )
 
+BYOK_ANLEITUNG = (
+    "**Dein eigener Key — deine Limits (empfohlen):**\n\n"
+    "1. Gehe zu **[console.groq.com/api-keys](https://console.groq.com/api-keys)**\n"
+    "2. Login **nur mit E-Mail** (oder GitHub-Konto)\n"
+    "3. «Create API Key» → kopieren → hier einfügen → «Key testen»\n\n"
+    "✅ **Nur eine E-Mail nötig** — keine Kreditkarte, keine persönlichen Daten, "
+    "kostenlos.\n🔒 Dein Key bleibt nur in dieser Session — er wird nirgends "
+    "gespeichert."
+)
+
+DEMO_HINWEIS = (
+    "🧪 **Demo-Modus — geteiltes Limit:** Die App läuft über einen Demo-Schlüssel, "
+    "den sich ALLE Besucher teilen. Bei grossem Andrang kann das Tages-Limit "
+    "erschöpft sein — dann funktioniert die App erst wieder später. **Das kann "
+    "nicht garantiert werden.** Für verlässliche Limits: eigenen Key eintragen "
+    "(unten) — nur E-Mail, keine Kreditkarte, 2 Minuten."
+)
+
 # ================= Hilfsfunktionen =================
+try:
+    _DEMO_CLIENT = OpenAI(base_url="https://api.groq.com/openai/v1",
+                          api_key=st.secrets["GROQ_API_KEY"])
+    _DEMO_OK = True
+except (KeyError, FileNotFoundError):
+    _DEMO_CLIENT = None
+    _DEMO_OK = False
+
+def aktiver_client():
+    if st.session_state.get("user_key_ok") and st.session_state.get("_user_client"):
+        return st.session_state["_user_client"]
+    return _DEMO_CLIENT if _DEMO_OK else None
+
 def hole_inserat_url(url):
     """Holt eine URL und extrahiert grob den Text. Gibt Text oder None zurück."""
     try:
@@ -86,11 +112,14 @@ def inserat_kontext():
     return (kopf + "\n" + ins) if ins else ""
 
 def bewerte(frage, elemente, antwort, nachfragen_bisher):
+    client = aktiver_client()
+    if client is None:
+        raise RuntimeError("Kein API-Key verfügbar — bitte in der Sidebar «Eigener API-Key» einen eigenen Key eintragen.")
     user = (f"AKTUELLE FRAGE: {frage}\n"
             f"ERWARTETE ELEMENTE: {elemente}\n"
             f"ANTWORT DES KANDIDATEN: {antwort}\n"
             f"(Nachfragen zu dieser Frage bisher: {nachfragen_bisher})")
-    r = groq.chat.completions.create(
+    r = client.chat.completions.create(
         model=MODELL,
         messages=[{"role": "system", "content": SYSTEM + inserat_kontext()},
                   {"role": "user", "content": user}],
@@ -99,6 +128,9 @@ def bewerte(frage, elemente, antwort, nachfragen_bisher):
     return r.choices[0].message.content.replace("*", "").strip()
 
 def abschlussbericht(verlauf):
+    client = aktiver_client()
+    if client is None:
+        raise RuntimeError("Kein API-Key verfügbar — bitte in der Sidebar «Eigener API-Key» einen eigenen Key eintragen.")
     text = "\n\n".join(
         f"FRAGE: {v['frage']}\nANTWORT(EN): {' | '.join(v['antworten'])}\n"
         f"FEEDBACK: {' | '.join(v['feedbacks'])}" for v in verlauf)
@@ -107,7 +139,7 @@ def abschlussbericht(verlauf):
               "2) 'Das war gut:' 2-3 konkrete Stärken 3) 'Das üben wir als Nächstes:' GENAU 1 "
               "wichtigste Verbesserung mit konkretem Tipp 4) Ein ermutigender Schlusssatz. "
               "Hochdeutsch, Sie-Form, respektvoll.")
-    r = groq.chat.completions.create(
+    r = client.chat.completions.create(
         model=MODELL,
         messages=[{"role": "system", "content": system + inserat_kontext()},
                   {"role": "user", "content": text}],
@@ -128,14 +160,45 @@ def agency_nachweis():
 DEFAULTS = {"stufe": "start", "idx": 0, "nachfragen": 0, "phase": "frage",
             "transcript": "", "aktuelle_frage": None, "verlauf": [],
             "letzte_bewertung": "", "inserat": "",
-            "inserat_final": "", "inserat_url_geladen": ""}
+            "inserat_final": "", "inserat_url_geladen": "",
+            "user_key": "", "user_key_ok": False}
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
 
+# ================= Sidebar =================
 with st.sidebar:
     st.caption(f"Modell: {MODELL} · STT: {WHISPER} · Nachfragen: max {MAX_NACHFRAGEN}")
+
+    if st.session_state.get("user_key_ok"):
+        st.success("🔑 Dein Key ist aktiv — **deine Limits**.")
+    elif _DEMO_OK:
+        st.warning(DEMO_HINWEIS)
+    else:
+        st.error("❌ Kein API-Key verfügbar — bitte eigenen Key eintragen.")
+
+    with st.expander("🔑 Eigener API-Key (empfohlen)"):
+        st.markdown(BYOK_ANLEITUNG)
+        key_input = st.text_input("Groq API-Key einfügen:", type="password", key="user_key_input")
+        if st.button("🔑 Key testen", key="test_key"):
+            k = key_input.strip()
+            if not k:
+                st.warning("Bitte zuerst einen Key einfügen.")
+            else:
+                try:
+                    test_client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=k)
+                    test_client.models.list()
+                    st.session_state["user_key"] = k
+                    st.session_state["user_key_ok"] = True
+                    st.session_state["_user_client"] = test_client
+                    st.success("✅ Key gültig — ab jetzt laufen deine Anfragen über DEINEN Key.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"❌ Key ungültig oder nicht erreichbar: {str(e)[:150]}")
+
     if st.button("🔄 Interview neu starten", key="restart_sidebar"):
+        bewahre = {k: st.session_state[k] for k in ("user_key", "user_key_ok", "_user_client") if k in st.session_state}
         st.session_state.clear()
+        st.session_state.update(bewahre)
         st.rerun()
         # ================= Start =================
 if st.session_state.stufe == "start":
@@ -197,9 +260,13 @@ elif st.session_state.stufe == "interview":
             "🎙️ Antwort aufnehmen – sprich frei, 1–2 Minuten sind ok",
             key=f"a{idx}-{st.session_state.nachfragen}")
         if audio and st.button("Antwort abschicken", key="submit_answer"):
+            client = aktiver_client()
+            if client is None:
+                st.error("❌ Kein API-Key — bitte in der Sidebar «Eigener API-Key» eintragen.")
+                st.stop()
             try:
                 with st.spinner("Transkribiere deine Antwort..."):
-                    tr = groq.audio.transcriptions.create(
+                    tr = client.audio.transcriptions.create(
                         model=WHISPER, file=("antwort.wav", audio.getvalue()))
             except Exception as e:
                 msg = str(e)
@@ -227,6 +294,8 @@ elif st.session_state.stufe == "interview":
                 msg = str(e)
                 if "429" in msg or "rate" in msg.lower():
                     st.warning("⏳ Free-Tier-Pause: ~60 Sekunden warten, dann erneut klicken.")
+                elif "Kein API-Key" in msg:
+                    st.error("❌ " + msg)
                 else:
                     st.error(f"API-Fehler: {e}")
                 st.stop()
@@ -287,6 +356,8 @@ elif st.session_state.stufe == "bericht":
             msg = str(e)
             if "429" in msg or "rate" in msg.lower():
                 st.warning("⏳ Free-Tier-Pause: ~60 Sekunden warten, dann diese Seite neu laden.")
+            elif "Kein API-Key" in msg:
+                st.error("❌ " + msg)
             else:
                 st.error(f"API-Fehler: {e}")
     st.divider()
@@ -299,5 +370,7 @@ elif st.session_state.stufe == "bericht":
         st.markdown(HILFE_BOX)
     st.divider()
     if st.button("🔄 Neu starten", key="restart_bericht"):
+        bewahre = {k: st.session_state[k] for k in ("user_key", "user_key_ok", "_user_client") if k in st.session_state}
         st.session_state.clear()
+        st.session_state.update(bewahre)
         st.rerun()
