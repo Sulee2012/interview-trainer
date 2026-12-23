@@ -57,8 +57,7 @@ def hole_inserat_url(url):
             return None
         if "html" not in resp.headers.get("Content-Type", "").lower():
             return None
-        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", resp.text,
-                      flags=re.S | re.I)
+        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", resp.text, flags=re.S | re.I)
         text = re.sub(r"<[^>]+>", " ", text)
         text = html.unescape(text)
         text = re.sub(r"\s+", " ", text).strip()
@@ -115,8 +114,7 @@ with st.sidebar:
     if st.button("🔄 Interview neu starten"):
         st.session_state.clear()
         st.rerun()
-
-# ================= Start =================
+        # ================= Start =================
 if st.session_state.stufe == "start":
     st.title("🎤 Bewerbungstrainer")
     st.markdown(
@@ -154,7 +152,7 @@ if st.session_state.stufe == "start":
             st.write(fertig[:1500] + ("..." if len(fertig) > 1500 else ""))
 
     if st.button("Interview starten", type="primary"):
-        st.session_state["inserat"] = fertig
+        st.session_state["inserat_final"] = fertig
         st.session_state.stufe = "interview"
         st.rerun()
 
@@ -240,3 +238,4 @@ elif st.session_state.stufe == "bericht":
     if st.button("🔄 Neu starten"):
         st.session_state.clear()
         st.rerun()
+        
