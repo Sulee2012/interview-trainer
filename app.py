@@ -67,11 +67,11 @@ def hole_inserat_url(url):
         return None
 
 def inserat_kontext():
-    def inserat_kontext():
-    ins = (st.session_state.get("inserat_final")
-           or st.session_state.get("inserat_url_geladen")
-           or st.session_state.get("inserat", ""))
+    ins = st.session_state.get("inserat_final") or st.session_state.get("inserat_url_geladen") or st.session_state.get("inserat", "")
     if not ins:
+        return ""
+    kopf = "\n\nDIE AUSGESCHRIEBENE STELLE (verknüpfe Nachfragen und Feedback explizit mit deren Anforderungen):"
+    return kopf + "\n" + ins
         return ""
     return ("\n\nDIE AUSGESCHRIEBENE STELLE (verknüpfe Nachfragen und Feedback "
             f"explizit mit deren Anforderungen):\n{ins}")
