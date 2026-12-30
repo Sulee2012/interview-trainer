@@ -903,8 +903,11 @@ elif st.session_state.stufe == "interview":
                     st.rerun()
 
     elif ss.phase == "check":
-        korrektur = st.text_area("Ich habe verstanden. Korrigiere, falls etwas falsch erkannt wurde:",
-                                 ss.transcript, height=130, key=f"korr_{ss.versuch}")
+        st.subheader("🔍 Das hat die App verstanden")
+        st.caption("Dialekt wird in Schrift umgesetzt und kann Fehler enthalten. Prüfe den Text und korrigiere falsch erkannte Wörter - "
+                   "die Auswertung stützt sich genau auf diesen Text.")
+        korrektur = st.text_area("Erkannter Text (du kannst ihn ändern):",
+                                 ss.transcript, height=150, key=f"korr_{ss.versuch}")
         c1, c2 = st.columns(2)
         if c1.button("✅ So war es", type="primary", key="confirm_answer"):
             verarbeite(korrektur)
@@ -934,7 +937,7 @@ elif st.session_state.stufe == "nachher":
 elif st.session_state.stufe == "bericht":
     ss = st.session_state
     st.header("👔 So hat HR deine Antworten gesehen")
-    st.caption("Das war ein Training. Ein einzelnes Gespräch sagt wenig über dich als Person aus. HR beschreibt, was in den Antworten zu hören war - klar und direkt, damit du gezielt üben kannst.")
+    st.caption("HR beschreibt, was in diesem Gespräch gesagt wurde. Es geht um die Antworten von heute, nicht um dich als Mensch.")
     if ss.markt_hits is None:
         with st.spinner("Suche Arbeitsmarkt-Hintergrund ..."):
             ss.markt_hits = markt_suche(ss.get("stelle_name") or ss.get("bereich") or "")
