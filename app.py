@@ -608,7 +608,7 @@ DEFAULTS = {"stufe": "start", "idx": 0, "nachfragen": 0, "phase": "frage", "vers
             "inserat": "", "inserat_final": "", "inserat_url_geladen": "", "cv_final": "",
             "firma_name": "", "firma_mutter": None, "bereich": "", "standort_wahl": "", "firma_info": None, "firma_text": "", "quellen": [],
             "stelle_name": "", "katalog": None, "katalog_ki": False, "fachbegriffe": [], "denkfragen": [], "blick": None,
-            "notizen": {}, "selbst_end": {}, "hr": None, "selbstbild": "", "markt_hits": None,
+            "notizen": {}, "selbst_end": {}, "hr": None, "selbstbild": "", "markt_hits": None, "stt_fehler": None, "stt_msg": "",
             "ballons": False, "demo_voll": False, "user_key": "", "user_key_ok": False}
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
@@ -873,27 +873,34 @@ elif st.session_state.stufe == "interview":
     if ss.phase == "frage":
         tab_s, tab_t = st.tabs(["🎙️ Sprechen", "⌨️ Tippen"])
         with tab_s:
-            audio = st.audio_input("🎙️ Antwort aufnehmen - sprich frei, 1-2 Minuten sind ok", key=f"a{v_id}")
-            if audio and st.button("Antwort abschicken", key=f"send_audio_{v_id}"):
-                client = aktiver_client()
-                if client is None:
-                    st.error("❌ Kein API-Key - bitte in der Sidebar «Eigener API-Key» eintragen.")
-                    st.stop()
-                try:
-                    with st.spinner("Transkribiere deine Antwort..."):
-                        tr = client.audio.transcriptions.create(
-                            model=WHISPER, file=("antwort.wav", audio.getvalue()))
-                except Exception as e:
-                    st.error(api_fehler(e))
-                    st.stop()
-                ss.transcript = tr.text
-                ss.versuch += 1
-                ss.phase = "check"
-                st.rerun()
+            audio = st.audio_input("🎙️ Antwort aufnehmen - sprich frei, 1-2 Minuten sind ok. Nach dem Stopp wird sie automatisch in Text umgewandelt.", key=f"a{v_id}")
+            if audio:
+                if ss.get("stt_fehler") == v_id:
+                    st.error(ss.get("stt_msg", "Die Umwandlung hat nicht geklappt."))
+                    if st.button("🔁 Nochmals versuchen", key=f"retry_stt_{v_id}"):
+                        ss.stt_fehler = None
+                        st.rerun()
+                else:
+                    client = aktiver_client()
+                    if client is None:
+                        st.error("❌ Kein API-Key - bitte in der Sidebar «Eigener API-Key» eintragen.")
+                        st.stop()
+                    try:
+                        with st.spinner("Wandle deine Antwort in Text um..."):
+                            tr = client.audio.transcriptions.create(
+                                model=WHISPER, file=("antwort.wav", audio.getvalue()))
+                    except Exception as e:
+                        ss.stt_fehler = v_id
+                        ss.stt_msg = api_fehler(e)
+                        st.rerun()
+                    ss.transcript = tr.text
+                    ss.versuch += 1
+                    ss.phase = "check"
+                    st.rerun()
         with tab_t:
             getippt = st.text_area("Deine Antwort", key=f"t{v_id}", height=170,
                                    placeholder="Schreib deine Antwort so, wie du sie im Gespräch sagen würdest.")
-            if st.button("Antwort abschicken", key=f"send_text_{v_id}"):
+            if st.button("Weiter zur Kontrolle", key=f"send_text_{v_id}"):
                 if len(getippt.split()) < 3:
                     st.warning("Schreib etwas mehr dazu.")
                 else:
@@ -909,7 +916,7 @@ elif st.session_state.stufe == "interview":
         korrektur = st.text_area("Erkannter Text (du kannst ihn ändern):",
                                  ss.transcript, height=150, key=f"korr_{ss.versuch}")
         c1, c2 = st.columns(2)
-        if c1.button("✅ So war es", type="primary", key="confirm_answer"):
+        if c1.button("✅ Richtig verstanden - abschicken", type="primary", key="confirm_answer"):
             verarbeite(korrektur)
         if c2.button("↩️ Neu aufnehmen", key="retake"):
             ss.versuch += 1
