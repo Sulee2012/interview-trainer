@@ -888,7 +888,7 @@ elif st.session_state.stufe == "interview":
                     try:
                         with st.spinner("Wandle deine Antwort in Text um..."):
                             tr = client.audio.transcriptions.create(
-                                model=WHISPER, file=("antwort.wav", audio.getvalue()))
+                                model=WHISPER, file=("antwort.wav", audio.getvalue()), language="de", temperature=0)
                     except Exception as e:
                         ss.stt_fehler = v_id
                         ss.stt_msg = api_fehler(e)
