@@ -42,7 +42,7 @@ st.set_page_config(page_title="Bewerbungstrainer", page_icon="🎤")
 
 # ================= Konfiguration =================
 MODELLE = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"]
-WHISPER = "whisper-large-v3-turbo"
+WHISPER = "whisper-large-v3"
 MAX_NACHFRAGEN = 2
 MAX_INSERAT = 4000
 MAX_CV = 2500
